@@ -1,123 +1,82 @@
-<!--
-  ItemModal.vue
-  Full-detail overlay for a selected NFT.
-  Click the dark overlay or the X to close.
--->
 <template>
   <div class="overlay" @click.self="$emit('close')">
-    <div class="modal">
+    <div class="modal panel" role="dialog" aria-modal="true" :aria-label="picked.name">
+      <button class="close" @click="$emit('close')" aria-label="Close">×</button>
 
-      <div class="modal-top">
-        <span class="modal-title">Item Detail</span>
-        <button class="close-btn" @click="$emit('close')">✕</button>
-      </div>
+      <ItemCard :item="item" size="large" />
 
-      <ItemCard :item="item" size="large" style="margin-bottom:16px" />
-
-      <div class="modal-stats">
-        <div class="modal-stat">
-          <span class="dim">Minted</span>
-          <span class="mono">{{ fmtDate(item.mintedAt) }}</span>
+      <dl class="kv">
+        <div><dt>Rarity</dt><dd :style="{ color: rarity.color }">{{ rarity.label }}</dd></div>
+        <div><dt>Power</dt><dd class="mono">{{ item.power }}</dd></div>
+        <div><dt>From box</dt><dd class="mono">#{{ item.originBox }}</dd></div>
+        <div><dt>Minted</dt><dd>{{ fmtDate(item.mintedAt) }}</dd></div>
+        <div><dt>On-chain name</dt><dd>{{ item.name }}</dd></div>
+        <div>
+          <dt>Object</dt>
+          <dd><a class="mono link" :href="explorerUrl" target="_blank" rel="noopener">{{ shortAddr(item.id) }}</a></dd>
         </div>
-        <div class="modal-stat">
-          <span class="dim">Rarity</span>
-          <span :style="{ color: rarityData.color, fontWeight: 600 }">{{ rarityData.label }}</span>
-        </div>
-        <div class="modal-stat">
-          <span class="dim">Power</span>
-          <span class="mono">{{ item.power }}</span>
-        </div>
-        <div class="modal-stat" style="border-bottom:none">
-          <span class="dim">Origin Box</span>
-          <span class="mono">#{{ item.originBox }}</span>
-        </div>
-      </div>
-
-      <button class="close-full" @click="$emit('close')">Close</button>
-
+      </dl>
     </div>
   </div>
 </template>
 
 <script>
-import { computed } from 'vue'
+import { computed, onMounted, onBeforeUnmount } from 'vue'
 import { getRarity } from '../config/rarity.js'
-import { fmtDate }   from '../utils/format.js'
-import ItemCard       from './ItemCard.vue'
+import { pickItem }  from '../config/items.js'
+import { fmtDate, shortAddr } from '../utils/format.js'
+import { NETWORK }   from '../config/sui.js'
+import ItemCard      from './ItemCard.vue'
 
 export default {
   name: 'ItemModal',
   components: { ItemCard },
   props: { item: { type: Object, required: true } },
   emits: ['close'],
-  setup(props) {
-    const rarityData = computed(() => getRarity(props.item.rarity))
-    return { rarityData, fmtDate }
+  setup(props, { emit }) {
+    const rarity = computed(() => getRarity(props.item.rarity))
+    const picked = computed(() => pickItem(props.item.rarity, props.item.id))
+    const explorerUrl = computed(() => `https://suiscan.xyz/${NETWORK}/object/${props.item.id}`)
+
+    const onKey = (e) => { if (e.key === 'Escape') emit('close') }
+    onMounted(() => document.addEventListener('keydown', onKey))
+    onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
+
+    return { rarity, picked, explorerUrl, fmtDate, shortAddr }
   },
 }
 </script>
 
 <style scoped>
 .overlay {
-  position: fixed; inset: 0;
-  background: rgba(0,0,0,0.85);
-  backdrop-filter: blur(6px);
+  position: fixed; inset: 0; z-index: 200;
+  background: rgba(10, 9, 8, 0.78);
   display: flex; align-items: center; justify-content: center;
-  z-index: 200; padding: 20px;
+  padding: 16px;
 }
-
 .modal {
-  background: #141422;
-  border: 1px solid rgba(255,255,255,0.12);
-  border-radius: 14px;
-  padding: 22px;
+  position: relative;
   width: 100%; max-width: 340px;
-  animation: fadeUp 0.2s ease forwards;
+  max-height: calc(100vh - 32px); overflow-y: auto;
+  padding: 16px;
+  animation: rise .15s ease-out;
 }
-
-@keyframes fadeUp {
-  from { opacity:0; transform:translateY(8px); }
-  to   { opacity:1; transform:translateY(0); }
+.close {
+  position: absolute; top: 20px; right: 20px; z-index: 1;
+  width: 28px; height: 28px; border-radius: 4px;
+  font-size: 1.2rem; line-height: 1; color: var(--muted);
+  background: var(--panel);
 }
+.close:hover { color: var(--text); }
 
-.modal-top {
-  display: flex; justify-content: space-between; align-items: center;
-  margin-bottom: 16px;
+.kv { margin-top: 14px; }
+.kv > div {
+  display: flex; justify-content: space-between; gap: 12px;
+  padding: 8px 2px; border-bottom: 1px solid var(--line);
+  font-size: 0.85rem;
 }
-
-.modal-title {
-  font-size: 0.68rem; font-weight: 700;
-  letter-spacing: 2px; text-transform: uppercase;
-  color: #9090a8;
-}
-
-.close-btn {
-  background: none; border: none;
-  color: #9090a8; cursor: pointer;
-  font-size: 1rem; transition: color 0.15s;
-}
-.close-btn:hover { color: #e8e8f0; }
-
-.modal-stats { display: flex; flex-direction: column; margin-bottom: 16px; }
-
-.modal-stat {
-  display: flex; justify-content: space-between;
-  padding: 8px 0;
-  border-bottom: 1px solid rgba(255,255,255,0.06);
-  font-size: 0.8rem;
-}
-
-.dim  { color: #9090a8; }
-.mono { font-family: monospace; color: #e8e8f0; }
-
-.close-full {
-  width: 100%; padding: 10px;
-  background: none;
-  border: 1px solid rgba(255,255,255,0.12);
-  border-radius: 8px;
-  color: #9090a8; font-size: 0.82rem;
-  cursor: pointer; transition: all 0.15s;
-  font-family: inherit;
-}
-.close-full:hover { border-color: #e8e8f0; color: #e8e8f0; }
+.kv > div:last-child { border-bottom: none; }
+.kv dt { color: var(--muted); }
+.kv dd { text-align: right; }
+.link { color: var(--text); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-2); }
 </style>

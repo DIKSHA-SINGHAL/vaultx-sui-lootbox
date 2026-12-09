@@ -1,51 +1,41 @@
 /**
  * config/sui.js
- * ─────────────────────────────────────────────────────────────
- * Single source of truth for every Sui blockchain constant.
+ * Every Sui constant the frontend needs, plus the shared RPC client.
  *
- * WHY A SEPARATE FILE?
- * If we re-deploy the contract we change PACKAGE_ID once here
- * and every other file picks it up automatically.
- *
- * SuiClient is our connection to the Sui RPC node — think of
- * it like a database connection. We create ONE instance and
- * re-use it everywhere instead of opening a new connection
- * in each service.
+ * Public fullnodes no longer serve JSON-RPC, so reads go through the
+ * gRPC-web client. If the contract is redeployed, update PACKAGE_ID
+ * and GAME_CONFIG here.
  */
 
-import { SuiClient, getFullnodeUrl } from '@mysten/sui/client'
+import { SuiGrpcClient } from '@mysten/sui/grpc'
 
-// ── RPC Connection ────────────────────────────────────────────
-// getFullnodeUrl('testnet') returns the official Sui testnet URL.
-// Swap 'testnet' → 'mainnet' when going live.
-export const client = new SuiClient({
-  url: getFullnodeUrl('testnet'),
+export const NETWORK = 'testnet'
+export const CHAIN   = `sui:${NETWORK}`
+
+export const client = new SuiGrpcClient({
+  network: NETWORK,
+  baseUrl: `https://fullnode.${NETWORK}.sui.io:443`,
 })
 
-// ── Our Deployed Contract ─────────────────────────────────────
-// PACKAGE_ID: the on-chain address of our vaultx Move package.
-// All function calls are: PACKAGE_ID::module_name::function_name
+// Deployed vaultx package. Must be the publish that matches contract/sources:
+// an older publish (0xb83f…) has no loot_box module, so buying fails there.
 export const PACKAGE_ID =
-  '0xb83f3fb3032bbe3441f8830e29563706d344c3dbd00685cecf196f625c8c458f'
+  '0xc6dc2e4cdd6c9a9a450f9e5efeeb10f37e4660c4b5acfad14606782e82c547d8'
 
-// GAME_CONFIG: the shared GameConfig object (created once at deploy).
-// "Shared object" = lives on-chain, any wallet can interact with it.
-// Stores: price, drop weights, total boxes sold, treasury balance.
+// Shared GameConfig created by that publish (price, weights, treasury, pity trackers)
 export const GAME_CONFIG =
-  '0xf4f617814cfb7296ef157e6adc98ac9ec794a6646386b13768c9c8ffe14d2a1c'
+  '0xb8bbe5a2d1190ff0927a0491e833c636c026babd3221aa372fda70d4cc3c8673'
 
-// ── Sui System Objects (same address on every Sui network) ────
+export const TYPES = {
+  lootBox:  `${PACKAGE_ID}::loot_box::LootBox`,
+  gameItem: `${PACKAGE_ID}::game_item::GameItem`,
+  opened:   `${PACKAGE_ID}::events::LootBoxOpened`,
+}
 
-// CLOCK_ID: on-chain clock. Gives Move functions a trusted timestamp.
-export const CLOCK_ID =
-  '0x0000000000000000000000000000000000000000000000000000000000000006'
+// Fallback price if GameConfig can't be read (0.1 SUI in MIST)
+export const DEFAULT_PRICE_MIST = 100_000_000n
 
-// RANDOM_ID: Sui's randomness beacon — produced by validators.
-// open_box reads from this to decide your item rarity. Tamper-proof.
-export const RANDOM_ID =
-  '0x0000000000000000000000000000000000000000000000000000000000000008'
+// Rough gas headroom we ask for on top of the box price
+export const GAS_BUFFER_MIST = 15_000_000n
 
-// ── Price ─────────────────────────────────────────────────────
-// Sui's smallest unit is MIST (like satoshis).  1 SUI = 1_000_000_000 MIST.
-// 0.1 SUI = 100_000_000 MIST
-export const PRICE_MIST = 100_000_000
+export const EXPLORER_TX = (digest) => `https://suiscan.xyz/${NETWORK}/tx/${digest}`

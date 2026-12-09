@@ -1,58 +1,54 @@
 /**
  * composables/useInventory.js
- * ─────────────────────────────────────────────────────────────
- * Manages the player's on-chain inventory: loot boxes and NFTs.
- *
- * WHY IS THIS SEPARATE FROM useWallet?
- * Inventory state (boxes, items, loadingInv) has nothing to do
- * with wallet connection state.  Keeping them separate means:
- *  - Each file is smaller and easier to read
- *  - We can reload inventory without touching wallet state
- *  - Easier to add features (e.g. refresh button) later
+ * The player's boxes and items, plus the bits of GameConfig the UI shows.
  */
 
 import { ref } from 'vue'
 import { fetchLootBoxes, fetchGameItems, fetchGameConfig } from '../services/game.js'
+import { DEFAULT_PRICE_MIST } from '../config/sui.js'
 
 export function useInventory() {
-  // ── State ──────────────────────────────────────────────────
-  const lootBoxes  = ref([])    // array of { id, boxNumber, purchasedAt }
-  const gameItems  = ref([])    // array of { id, name, rarity, power, ... }
-  const totalSold  = ref('—')   // total loot boxes ever sold (from GameConfig)
-  const loadingInv = ref(false) // true while fetching from RPC
+  const lootBoxes  = ref([])
+  const gameItems  = ref([])
+  const totalSold  = ref(null)
+  const priceMist  = ref(DEFAULT_PRICE_MIST)
+  const paused     = ref(false)
+  const loadingInv = ref(false)
+  const loaded     = ref(false)   // at least one successful load
+  const loadError  = ref(null)
 
-  // ── Actions ───────────────────────────────────────────────
-  /**
-   * loadAll(address)
-   * Fetches boxes, items, and config in parallel using Promise.all.
-   *
-   * WHY PROMISE.ALL?
-   * If we awaited each call sequentially, we'd wait: 300ms + 300ms + 300ms.
-   * Promise.all fires all three at the same time and waits for the
-   * slowest one — total wait ≈ 300ms instead of 900ms.
-   *
-   * @param {string} address - the player's wallet address
-   */
+  let inflight = 0
+
   async function loadAll(address) {
+    if (!address) return
+    const ticket = ++inflight
     loadingInv.value = true
+    loadError.value  = null
     try {
       const [boxes, items, cfg] = await Promise.all([
         fetchLootBoxes(address),
         fetchGameItems(address),
-        fetchGameConfig().catch(() => null), // don't crash if config fails
+        fetchGameConfig().catch(() => null),
       ])
-
+      if (ticket !== inflight) return   // a newer load superseded this one
       lootBoxes.value = boxes
       gameItems.value = items
-      totalSold.value = cfg ? cfg.total_boxes_sold : '—'
+      if (cfg) {
+        totalSold.value = cfg.totalSold
+        priceMist.value = cfg.price
+        paused.value    = cfg.paused
+      }
+      loaded.value = true
+    } catch (err) {
+      if (ticket === inflight) loadError.value = err?.message || 'Could not load inventory.'
     } finally {
-      // Always stop the loading spinner, even on error
-      loadingInv.value = false
+      if (ticket === inflight) loadingInv.value = false
     }
   }
 
   return {
-    lootBoxes, gameItems, totalSold, loadingInv,
+    lootBoxes, gameItems, totalSold, priceMist, paused,
+    loadingInv, loaded, loadError,
     loadAll,
   }
 }

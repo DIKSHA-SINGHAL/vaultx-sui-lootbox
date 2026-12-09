@@ -1,264 +1,185 @@
-<!--
-  BoxesSection.vue
-  ─────────────────────────────────────────────────────────────
-  Shows the list of unopened loot boxes and the open animation.
-
-  STAGE MACHINE:
-  This component renders different UI based on the `stage` prop:
-    - idle:    list of boxes with "Open →" buttons
-    - opening: spinning box, waiting for tx confirmation
-    - rolling: cycling 0-99 number (dice animation)
-    - reveal:  the minted NFT card + action buttons
--->
 <template>
-  <!-- v-if: only show this section if there are boxes OR we're mid-animation -->
-  <div class="section" v-if="lootBoxes.length > 0 || stage !== 'idle'">
-
-    <!-- Section title with live box count badge -->
-    <div class="section-label">
-      Unopened
-      <span class="count-badge">{{ lootBoxes.length }}</span>
+  <section>
+    <!-- Opening / rolling -->
+    <div v-if="stage === 'opening' || stage === 'rolling'" class="stage panel">
+      <template v-if="stage === 'opening'">
+        <div class="anim-box">📦</div>
+        <p class="stage-text">Opening box... approve in your wallet</p>
+      </template>
+      <template v-else>
+        <div class="roll">{{ String(displayRoll).padStart(2, '0') }}</div>
+        <p class="stage-text">On-chain roll</p>
+      </template>
     </div>
 
-    <!-- ── IDLE: list of boxes ───────────────────────────── -->
-    <div v-if="stage === 'idle'" class="box-list">
-      <div
-        v-for="box in lootBoxes"
-        :key="box.id"
-        class="box-row"
-        :class="{ disabled: opening }"
-        @click="!opening && $emit('open', box)"
-      >
-        <div class="box-row-left">
-          <!-- Green numbered badge -->
-          <div class="box-num-badge">{{ box.boxNumber }}</div>
-          <div>
-            <div class="box-title">Box #{{ box.boxNumber }}</div>
-            <div class="box-date">{{ fmtDate(box.purchasedAt) }}</div>
-          </div>
+    <!-- Reveal -->
+    <div v-else-if="stage === 'reveal' && revealedItem" class="reveal">
+      <div class="reveal-card">
+        <ItemCard :item="revealedItem" size="large" />
+      </div>
+      <div class="reveal-side">
+        <div class="eyebrow">You got</div>
+        <h2 class="page-title">{{ picked.name }}</h2>
+        <dl class="kv">
+          <div><dt>Rarity</dt><dd :style="{ color: rarity.color, fontWeight: 600 }">{{ rarity.label }}</dd></div>
+          <div><dt>Power</dt><dd>⚡ {{ revealedItem.power }}</dd></div>
+          <div v-if="finalRoll != null"><dt>Roll</dt><dd>{{ finalRoll }} / 99</dd></div>
+        </dl>
+        <p v-if="pityHit" class="pity-note">Pity rule kicked in — this one was guaranteed.</p>
+        <div class="reveal-actions">
+          <button v-if="lootBoxes.length" class="btn btn-primary" @click="$emit('dismiss')">
+            Open next ({{ lootBoxes.length }} left)
+          </button>
+          <button v-else class="btn btn-primary" @click="$emit('dismiss')">Done</button>
+          <button class="btn" @click="$emit('viewCollection')">See all items</button>
         </div>
-        <div class="open-chip">{{ opening ? '...' : 'Open →' }}</div>
       </div>
     </div>
 
-    <!-- ── OPENING: tx in flight ─────────────────────────── -->
-    <div v-else-if="stage === 'opening'" class="anim-card">
-      <div class="anim-box">📦</div>
-      <div class="anim-label">Opening box...</div>
+    <!-- List -->
+    <div v-else-if="lootBoxes.length">
+      <div class="section-label">Unopened <span class="count-badge">{{ lootBoxes.length }}</span></div>
+      <ul class="list">
+        <li
+          v-for="box in lootBoxes"
+          :key="box.id"
+          :class="['row', { disabled: opening }]"
+          @click="!opening && $emit('open', box)"
+        >
+          <div class="row-left">
+            <div class="num-badge">{{ box.boxNumber }}</div>
+            <div>
+              <div class="row-title">Box #{{ box.boxNumber }}</div>
+              <div class="row-sub">{{ fmtDate(box.purchasedAt) }}</div>
+            </div>
+          </div>
+          <div class="open-chip">{{ opening ? '...' : 'Open →' }}</div>
+        </li>
+      </ul>
     </div>
-
-    <!-- ── ROLLING: dice animation ───────────────────────── -->
-    <div v-else-if="stage === 'rolling'" class="anim-card">
-      <div class="roll-num mono">{{ displayRoll }}</div>
-      <div class="anim-label">On-chain roll</div>
-    </div>
-
-    <!-- ── REVEAL: show the minted item ──────────────────── -->
-    <div v-else-if="stage === 'reveal' && revealedItem" class="reveal-wrap">
-      <!-- Reuse the ItemCard component in "large" mode -->
-      <ItemCard :item="revealedItem" size="large" />
-      <div class="reveal-actions">
-        <button class="btn-cta" @click="$emit('dismiss')">Keep It</button>
-        <button class="btn-ghost" @click="$emit('viewCollection')">View Collection</button>
-      </div>
-    </div>
-
-  </div>
+  </section>
 </template>
 
 <script>
-import { fmtDate } from '../utils/format.js'
-import ItemCard    from './ItemCard.vue'
+import { computed } from 'vue'
+import { fmtDate }   from '../utils/format.js'
+import { getRarity } from '../config/rarity.js'
+import { pickItem }  from '../config/items.js'
+import ItemCard      from './ItemCard.vue'
 
 export default {
   name: 'BoxesSection',
   components: { ItemCard },
-
   props: {
-    lootBoxes:   { type: Array,   required: true },
-    stage:       { type: String,  default: 'idle' },
-    opening:     { type: Boolean, default: false },
-    displayRoll: { type: Number,  default: 0 },
-    revealedItem:{ type: Object,  default: null },
+    lootBoxes:    { type: Array,   required: true },
+    stage:        { type: String,  default: 'idle' },
+    opening:      { type: Boolean, default: false },
+    displayRoll:  { type: Number,  default: 0 },
+    finalRoll:    { type: Number,  default: null },
+    pityHit:      { type: Boolean, default: false },
+    revealedItem: { type: Object,  default: null },
   },
-
   emits: ['open', 'dismiss', 'viewCollection'],
-
-  setup() {
-    // Expose fmtDate to the template.
-    // In the Options API (export default { ... }), you can also put
-    // helpers in "methods" but setup() works for simple function imports.
-    return { fmtDate }
+  setup(props) {
+    const rarity = computed(() => getRarity(props.revealedItem?.rarity))
+    const picked = computed(() => props.revealedItem ? pickItem(props.revealedItem.rarity, props.revealedItem.id) : {})
+    return { fmtDate, rarity, picked }
   },
 }
 </script>
 
 <style scoped>
-.section { display: flex; flex-direction: column; gap: 12px; }
-
 .section-label {
-  font-size: 0.68rem;
-  font-weight: 600;
-  letter-spacing: 2px;
-  text-transform: uppercase;
-  color: var(--grey2);
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  font-size: 0.72rem; font-weight: 600;
+  letter-spacing: 0.15em; text-transform: uppercase;
+  color: var(--muted);
+  display: flex; align-items: center; gap: 8px;
+  margin-bottom: 12px;
 }
-
 .count-badge {
-  background: var(--green);
-  color: #000;
-  font-size: 0.6rem;
-  font-weight: 700;
-  padding: 1px 7px;
-  border-radius: 999px;
+  background: var(--accent); color: #000;
+  font-size: 0.6rem; font-weight: 700; letter-spacing: 0;
+  padding: 1px 7px; border-radius: 999px;
 }
 
-.box-list { display: flex; flex-direction: column; gap: 8px; }
-
-.box-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.row {
+  display: flex; align-items: center; justify-content: space-between;
   padding: 14px 16px;
-  background: var(--raised);
-  border: 1px solid var(--border);
+  background: var(--panel);
+  border: 1px solid var(--line);
   border-radius: 10px;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: border-color .15s, box-shadow .15s;
 }
-
-.box-row:hover:not(.disabled) {
-  border-color: var(--green);
-  box-shadow: 0 0 14px rgba(57, 255, 110, 0.08);
-}
-
-.box-row.disabled { cursor: not-allowed; opacity: 0.5; }
-
-.box-row-left { display: flex; align-items: center; gap: 12px; }
-
-.box-num-badge {
-  width: 36px;
-  height: 36px;
-  background: var(--green-dim);
-  border: 1px solid rgba(57, 255, 110, 0.2);
+.row:hover:not(.disabled) { border-color: var(--accent); box-shadow: 0 0 14px rgba(0, 255, 136, 0.08); }
+.row.disabled { cursor: not-allowed; opacity: 0.5; }
+.row-left { display: flex; align-items: center; gap: 12px; }
+.num-badge {
+  width: 36px; height: 36px; flex-shrink: 0;
+  background: var(--accent-soft);
+  border: 1px solid rgba(0, 255, 136, 0.2);
   border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  color: var(--green);
-  font-weight: 700;
-  flex-shrink: 0;
+  display: grid; place-items: center;
+  font-family: var(--display); font-weight: 700; font-size: 0.9rem;
+  color: var(--accent);
 }
-
-.box-title { font-size: 0.85rem; font-weight: 600; }
-.box-date  { font-size: 0.7rem; color: var(--grey2); margin-top: 2px; }
-
+.row-title { font-family: var(--display); font-size: 1rem; font-weight: 700; letter-spacing: 0.03em; }
+.row-sub { font-size: 0.72rem; color: var(--faint); }
 .open-chip {
   padding: 6px 14px;
-  border: 1px solid var(--border2);
+  border: 1px solid var(--line-2);
   border-radius: 6px;
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--green);
+  font-size: 0.78rem; font-weight: 600;
+  color: var(--accent);
+  transition: all .15s;
 }
+.row:hover:not(.disabled) .open-chip { border-color: var(--accent); background: var(--accent-soft); }
 
-.box-row:hover:not(.disabled) .open-chip {
-  border-color: var(--green);
-  background: var(--green-dim);
+.stage {
+  min-height: 260px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 18px; padding: 32px; text-align: center;
 }
-
-/* ── Animation states ───────────────────────────── */
-.anim-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 48px;
-  background: var(--raised);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  gap: 16px;
-  min-height: 200px;
-}
-
-.anim-box {
-  font-size: 56px;
-  animation: spinBox 0.5s linear infinite;
-}
-
-@keyframes spinBox {
-  from { transform: rotateY(0deg); }
-  to   { transform: rotateY(360deg); }
-}
-
-.anim-label {
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 3px;
-  text-transform: uppercase;
-  color: var(--grey2);
+.anim-box { font-size: 56px; animation: spinBox 0.6s linear infinite; }
+@keyframes spinBox { from { transform: rotateY(0deg); } to { transform: rotateY(360deg); } }
+.stage-text {
+  color: var(--muted);
+  font-size: 0.72rem; font-weight: 600;
+  letter-spacing: 3px; text-transform: uppercase;
   animation: blink 1s ease-in-out infinite;
 }
-
-@keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
-
-.roll-num {
-  font-size: 80px;
-  font-weight: 700;
-  color: var(--green);
-  text-shadow: 0 0 40px rgba(57, 255, 110, 0.4);
-  line-height: 1;
-  font-family: var(--font-mono);
+@keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+.roll {
+  font-family: var(--display);
+  font-size: 6rem; line-height: 1; font-weight: 700;
+  color: var(--accent);
+  text-shadow: 0 0 40px rgba(0, 255, 136, 0.45);
 }
 
-.reveal-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  animation: revealIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+.reveal {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  gap: 32px;
+  align-items: start;
+  animation: rise .25s ease-out;
 }
+.reveal-side { padding-top: 4px; }
+.reveal-side .page-title { margin: 4px 0 18px; color: var(--accent); text-shadow: 0 0 24px rgba(0, 255, 136, 0.3); }
 
-@keyframes revealIn {
-  from { opacity: 0; transform: scale(0.9) translateY(10px); }
-  to   { opacity: 1; transform: scale(1) translateY(0); }
+.kv { border-top: 1px solid var(--line); margin-bottom: 18px; }
+.kv > div {
+  display: flex; justify-content: space-between;
+  padding: 9px 0; border-bottom: 1px solid var(--line);
+  font-size: 0.9rem;
 }
+.kv dt { color: var(--muted); }
 
-.reveal-actions { display: flex; gap: 10px; }
+.pity-note { font-size: 0.85rem; color: var(--legendary); margin-bottom: 18px; }
+.reveal-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 
-.btn-cta {
-  flex: 1;
-  padding: 12px 28px;
-  background: var(--green);
-  color: #000;
-  font-weight: 700;
-  font-size: 0.85rem;
-  border: none;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: all 0.15s;
-  font-family: var(--font-ui);
+@media (max-width: 560px) {
+  .reveal { grid-template-columns: 1fr; gap: 20px; }
+  .reveal-card { max-width: 260px; }
 }
-
-.btn-cta:hover { background: #4dffa0; }
-
-.btn-ghost {
-  flex: 1;
-  padding: 11px 24px;
-  background: transparent;
-  color: var(--grey1);
-  font-size: 0.82rem;
-  font-weight: 500;
-  border: 1px solid var(--border2);
-  border-radius: 8px;
-  cursor: pointer;
-  transition: all 0.15s;
-  font-family: var(--font-ui);
-}
-
-.btn-ghost:hover { border-color: var(--grey1); color: white; }
 </style>

@@ -1,106 +1,138 @@
 /**
  * composables/useWallet.js
- * ─────────────────────────────────────────────────────────────
- * A Vue "composable" that manages wallet connection state.
+ * Wallet connection state: connect / disconnect / reconnect on reload,
+ * the active account, and its SUI balance.
  *
- * WHAT IS A COMPOSABLE?
- * It's a function that uses Vue's reactivity system (ref, computed)
- * to create shared, reusable state. Instead of dumping all state
- * into one giant App.vue, we split by concern:
- *   - useWallet  → connected?, address, balance, connect()
- *   - useInventory → boxes, items, loading, loadAll()
- *   - useGameFlow  → buying, opening, stage, animations
- *
- * Composables are called inside a component's setup() and their
- * reactive refs auto-update the template when values change.
- *
- * WHY markRaw FOR wallet AND account?
- * Vue's reactivity system tries to make every object "reactive"
- * by wrapping it in a Proxy. Wallet objects from the Sui SDK are
- * complex and have circular references — wrapping them in a Proxy
- * breaks them. markRaw() tells Vue: "leave this object alone,
- * don't make it reactive". We manage the state (connected, address)
- * separately as plain refs.
+ * Wallet and account objects come from the browser extension and must
+ * not be wrapped in Vue proxies, hence shallowRef + markRaw.
  */
 
-import { ref, computed, markRaw } from 'vue'
-import { connectSlush, fetchBalance } from '../services/wallet.js'
-import { shortAddr }                 from '../utils/format.js'
+import { ref, shallowRef, computed, markRaw } from 'vue'
+import {
+  connectWallet, disconnectWallet, onAccountsChange, pickAccount, fetchBalance,
+  findWallet, classifyConnectError,
+} from '../services/wallet.js'
+import { shortAddr } from '../utils/format.js'
+
+const REMEMBER_KEY = 'vaultx:autoconnect'
+
+function remember(on) {
+  try { on ? localStorage.setItem(REMEMBER_KEY, '1') : localStorage.removeItem(REMEMBER_KEY) } catch {}
+}
+function remembered() {
+  try { return localStorage.getItem(REMEMBER_KEY) === '1' } catch { return false }
+}
 
 export function useWallet() {
-  // ── State ─────────────────────────────────────────────────
-  // ref(value) creates a reactive variable.
-  // In the template, Vue unwraps refs automatically (no .value needed).
-  // In JS code, you must use wallet.value, address.value, etc.
+  const connected    = ref(false)
+  const connecting   = ref(false)
+  const restoring    = ref(remembered())   // true while we try a silent reconnect
+  const connectError = ref(null)
+  // 'checking' | 'missing' | 'found' | 'needs-setup' — drives the setup guide
+  const walletStatus = ref('checking')
+  const detectedName = ref('')
 
-  const connected    = ref(false)   // is a wallet currently connected?
-  const connecting   = ref(false)   // are we waiting for the wallet popup?
-  const connectError = ref(null)    // any error message from connection attempt
+  const wallet  = shallowRef(null)
+  const account = shallowRef(null)
+  const address = ref(null)
+  const balance = ref(null)                // string like "1.2345", null until loaded
 
-  // markRaw: don't make these SDK objects reactive (see explanation above)
-  const wallet  = ref(null)   // the Slush wallet instance
-  const account = ref(null)   // the active account object (has .address, .publicKey)
-  const address = ref(null)   // the wallet's public address string
-  const balance = ref('0.0000') // current SUI balance as a display string
-
-  // ── Computed ──────────────────────────────────────────────
-  // computed() derives a value from other refs and auto-updates.
-  // shortAddrDisplay recalculates whenever address.value changes.
   const shortAddrDisplay = computed(() => shortAddr(address.value))
+  const walletName       = computed(() => wallet.value?.name ?? '')
 
-  // ── Actions ───────────────────────────────────────────────
-  /**
-   * connect()
-   * Called when the user clicks "Connect Wallet".
-   * Sets connecting = true so the button shows "Connecting..."
-   * and is disabled to prevent double-clicks.
-   */
+  let stopListening = () => {}
+
+  function adopt(w, acct) {
+    stopListening()
+    wallet.value  = markRaw(w)
+    account.value = markRaw(acct)
+    address.value = acct.address
+    connected.value = true
+    remember(true)
+
+    stopListening = onAccountsChange(w, (accounts) => {
+      if (!accounts.length) return reset()
+      const next = pickAccount(w)
+      if (next && next.address !== address.value) {
+        account.value = markRaw(next)
+        address.value = next.address
+        refreshBalance()
+      }
+    })
+
+    refreshBalance()
+  }
+
+  function reset() {
+    stopListening()
+    stopListening = () => {}
+    wallet.value = account.value = null
+    address.value = balance.value = null
+    connected.value = false
+  }
+
   async function connect() {
     connecting.value   = true
     connectError.value = null
-
     try {
-      const result = await connectSlush() // wallet popup appears here
-
-      // markRaw prevents Vue from proxying the SDK objects
-      wallet.value  = markRaw(result.wallet)
-      account.value = markRaw(result.account)
-      address.value = result.address
-      balance.value = result.balance
-      connected.value = true             // switches the UI to the dashboard
-
-      // Fetch balance again after 2s — the first fetch can return stale
-      // cached data from the RPC. A delayed second fetch gets fresh data.
-      setTimeout(async () => {
-        balance.value = await fetchBalance(address.value)
-      }, 2000)
-
+      const { wallet: w, account: a } = await connectWallet()
+      adopt(w, a)
     } catch (err) {
-      // Show the error below the connect button
-      connectError.value = err.message
+      const kind = classifyConnectError(err)
+      if (kind === 'missing') {
+        walletStatus.value = 'missing'
+        connectError.value = null          // the guide explains this better
+      } else if (kind === 'needs-setup') {
+        walletStatus.value = 'needs-setup'
+        connectError.value = null
+        detect()   // pick up the wallet's name for the guide
+      } else if (kind === 'rejected') {
+        connectError.value = 'Connection was cancelled in the wallet.'
+      } else {
+        connectError.value = err?.message || 'Could not connect to the wallet.'
+      }
     } finally {
-      // Always stop the loading state, even if there was an error
       connecting.value = false
     }
   }
 
-  /**
-   * refreshBalance()
-   * Re-fetches the SUI balance after a buy or open transaction
-   * so the header shows the updated amount.
-   */
+  async function disconnect() {
+    const w = wallet.value
+    remember(false)
+    reset()
+    await disconnectWallet(w)
+  }
+
   async function refreshBalance() {
     if (!address.value) return
-    balance.value = await fetchBalance(address.value)
+    try {
+      balance.value = await fetchBalance(address.value)
+    } catch {
+      // keep the previous value; the header shows a dash if we never got one
+    }
+  }
+
+  /** Look for an extension without connecting (used by the setup guide). */
+  async function detect() {
+    const w = await findWallet(1500)
+    detectedName.value = w?.name ?? ''
+    if (walletStatus.value !== 'needs-setup') walletStatus.value = w ? 'found' : 'missing'
+  }
+  detect()
+
+  // Reconnect quietly if the user connected on a previous visit
+  if (restoring.value) {
+    connectWallet({ silent: true })
+      .then(res => { if (res) adopt(res.wallet, res.account) })
+      .catch(() => remember(false))
+      .finally(() => { restoring.value = false })
   }
 
   return {
-    // State (expose as-is for template binding)
-    connected, connecting, connectError,
+    connected, connecting, restoring, connectError,
+    walletStatus, detectedName, detect,
     wallet, account, address, balance,
-    // Computed
-    shortAddrDisplay,
-    // Actions
-    connect, refreshBalance,
+    shortAddrDisplay, walletName,
+    connect, disconnect, refreshBalance,
   }
 }

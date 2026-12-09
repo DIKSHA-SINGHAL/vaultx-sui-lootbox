@@ -1,74 +1,102 @@
 /**
  * services/wallet.js
- * ─────────────────────────────────────────────────────────────
- * Handles wallet connection and balance fetching.
- *
- * WHAT IS A WALLET SERVICE?
- * The browser doesn't know anything about Sui by default.
- * A wallet extension (like Slush) injects itself into the page
- * and registers under the @mysten/wallet-standard interface.
- * This file talks to that extension to connect and read data.
- *
- * WHY SEPARATE FROM GAME LOGIC?
- * Wallet logic (connect, disconnect, fetch balance) is completely
- * different from game logic (buy box, open box). Splitting them
- * keeps each file small and focused.
+ * Finds a Sui wallet extension via the Wallet Standard, connects to it,
+ * and reads balances. Slush is preferred, but any Sui wallet that can
+ * sign and execute transactions will work.
  */
 
-import { getWallets } from '@mysten/wallet-standard'
-import { client }     from '../config/sui.js'
-import { mistsToSui } from '../utils/format.js'
+import { getWallets, isWalletWithRequiredFeatureSet } from '@mysten/wallet-standard'
+import { client, CHAIN } from '../config/sui.js'
+import { mistsToSui }    from '../utils/format.js'
 
-/**
- * connectSlush()
- * Asks the Slush wallet extension to connect to VaultX.
- *
- * HOW WALLET STANDARD WORKS:
- * 1. Slush registers itself as a "standard wallet" in the browser.
- * 2. getWallets().get() returns a list of all registered wallets.
- * 3. We find the one named "Slush" and call .connect() on it.
- * 4. After connect(), wallet.accounts[0] contains the user's
- *    active address and public key.
- *
- * @returns {{ wallet, account, address, balance }}
- * @throws  if Slush is not installed or user rejects the popup
- */
-export async function connectSlush() {
-  // Get the list of all wallets registered in the browser
-  const walletList = getWallets().get()
+const PREFERRED = ['Slush', 'Sui Wallet']
 
-  // Find Slush specifically (could also support Sui Wallet, Phantom, etc.)
-  const slush = walletList.find(w => w.name === 'Slush')
-  if (!slush) {
-    throw new Error('Slush wallet not found. Please install it at slush.app')
+function isUsable(w) {
+  return isWalletWithRequiredFeatureSet(w) &&
+    (w.features['sui:signAndExecuteTransaction'] || w.features['sui:signAndExecuteTransactionBlock'])
+}
+
+function pickWallet(list) {
+  const usable = list.filter(isUsable)
+  for (const name of PREFERRED) {
+    const hit = usable.find(w => w.name === name)
+    if (hit) return hit
   }
-
-  // Trigger the "connect" popup in the user's wallet extension
-  await slush.features['standard:connect'].connect()
-
-  // After approval, accounts[0] is the user's primary account
-  const account = slush.accounts[0]
-  const address = account.address
-
-  // Fetch the current SUI balance for this address
-  const balance = await fetchBalance(address)
-
-  // Return everything the app needs about the connected wallet
-  return { wallet: slush, account, address, balance }
+  return usable[0] ?? null
 }
 
 /**
- * fetchBalance(address)
- * Reads the SUI coin balance for a given wallet address from the
- * Sui RPC node. This is a READ — it costs no gas.
- *
- * client.getBalance() returns the total in MIST (the smallest
- * unit, like satoshis).  We divide by 1e9 to get SUI.
- *
- * @param {string} address - Sui wallet address
- * @returns {string}       - e.g. "0.4507"
+ * Extensions register asynchronously, so on a fresh page load the list
+ * can be empty for a moment. Wait briefly for one to show up.
  */
+export function findWallet(waitMs = 1500) {
+  const api = getWallets()
+  const now = pickWallet(api.get())
+  if (now || waitMs <= 0) return Promise.resolve(now)
+
+  return new Promise(resolve => {
+    const off = api.on('register', () => {
+      const w = pickWallet(api.get())
+      if (w) { off(); clearTimeout(t); resolve(w) }
+    })
+    const t = setTimeout(() => { off(); resolve(pickWallet(api.get())) }, waitMs)
+  })
+}
+
+function pickAccount(wallet) {
+  return wallet.accounts.find(a => a.chains.includes(CHAIN)) ?? wallet.accounts[0] ?? null
+}
+
+/**
+ * Connect to the wallet. With silent=true no popup is shown; it only
+ * succeeds if the user already approved this site before.
+ */
+export async function connectWallet({ silent = false } = {}) {
+  const wallet = await findWallet(silent ? 1500 : 800)
+  if (!wallet) {
+    if (silent) return null
+    throw new Error('No Sui wallet found. Install Slush (slush.app) and reload this page.')
+  }
+
+  await wallet.features['standard:connect'].connect(silent ? { silent: true } : undefined)
+
+  const account = pickAccount(wallet)
+  if (!account) {
+    if (silent) return null
+    throw new Error('The wallet did not share an account.')
+  }
+  return { wallet, account }
+}
+
+export async function disconnectWallet(wallet) {
+  await wallet?.features['standard:disconnect']?.disconnect().catch(() => {})
+}
+
+/** Subscribe to account switches inside the extension. Returns an unsubscribe fn. */
+export function onAccountsChange(wallet, cb) {
+  const events = wallet.features['standard:events']
+  if (!events) return () => {}
+  return events.on('change', ({ accounts }) => { if (accounts) cb(accounts) })
+}
+
+export { pickAccount }
+
+/**
+ * Sort a connect error into something the UI can guide the user through.
+ *   'missing'     – no Sui wallet extension in this browser
+ *   'needs-setup' – extension exists but has no wallet created / is locked
+ *   'rejected'    – user closed or declined the popup
+ *   'other'
+ */
+export function classifyConnectError(err) {
+  const msg = String(err?.message || err || '')
+  if (/no sui wallet found/i.test(msg)) return 'missing'
+  if (/set ?up|onboard|no accounts?|create a wallet|locked|unlock/i.test(msg)) return 'needs-setup'
+  if (/reject|denied|cancel|closed/i.test(msg)) return 'rejected'
+  return 'other'
+}
+
 export async function fetchBalance(address) {
-  const data = await client.getBalance({ owner: address })
-  return mistsToSui(data.totalBalance)
+  const { balance } = await client.getBalance({ owner: address })
+  return mistsToSui(balance.balance)
 }

@@ -1,27 +1,15 @@
-<!--
-  ToastNotification.vue
-  ─────────────────────────────────────────────────────────────
-  A brief notification banner that appears at the bottom of the
-  screen and auto-dismisses after 3 seconds (managed by useToast).
-
-  The `v-if="toast"` in the parent controls whether this renders.
-  When toast becomes null, Vue removes this component from the DOM.
--->
 <template>
-  <div :class="['toast', toast.type]">
-    {{ toast.message }}
+  <div :class="['toast', toast.type]" role="status" aria-live="polite">
+    <span class="msg">{{ toast.message }}</span>
+    <a v-if="toast.link" :href="toast.link" target="_blank" rel="noopener" class="link">View tx</a>
   </div>
 </template>
 
 <script>
 export default {
   name: 'ToastNotification',
-
   props: {
-    toast: {
-      type:     Object,   // { message: string, type: 'success'|'error' }
-      required: true,
-    },
+    toast: { type: Object, required: true },   // { message, type, link? }
   },
 }
 </script>
@@ -29,32 +17,26 @@ export default {
 <style scoped>
 .toast {
   position: fixed;
-  bottom: 80px;            /* sit above the FAB button */
-  left: 50%;
+  left: 50%; bottom: 24px;
   transform: translateX(-50%);
-  padding: 10px 20px;
-  border-radius: 8px;
-  font-size: 0.8rem;
-  font-weight: 500;
-  z-index: 999;
-  animation: fadeUp 0.2s ease forwards;
-  white-space: nowrap;
+  z-index: 300;
+  width: max-content; max-width: calc(100vw - 32px);
+  display: flex; align-items: center; gap: 14px;
+  padding: 11px 16px;
+  background: #0f1a15;
+  color: var(--accent);
+  border: 1px solid rgba(0, 255, 136, 0.3);
+  border-radius: var(--radius);
+  font-size: 0.875rem;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  animation: toastIn .18s ease-out;
 }
+.toast.error { background: #1c0f12; color: var(--danger); border-color: rgba(239, 68, 68, 0.35); }
+.link { color: var(--muted); font-size: 0.8rem; white-space: nowrap; }
+.link:hover { color: var(--text); }
 
-.toast.success {
-  background: rgba(57, 255, 110, 0.1);
-  border: 1px solid rgba(57, 255, 110, 0.3);
-  color: var(--green);
-}
-
-.toast.error {
-  background: rgba(239, 68, 68, 0.1);
-  border: 1px solid rgba(239, 68, 68, 0.3);
-  color: #f87171;
-}
-
-@keyframes fadeUp {
-  from { opacity: 0; transform: translateX(-50%) translateY(8px); }
-  to   { opacity: 1; transform: translateX(-50%) translateY(0); }
+@keyframes toastIn {
+  from { opacity: 0; transform: translate(-50%, 6px); }
+  to   { opacity: 1; transform: translate(-50%, 0); }
 }
 </style>

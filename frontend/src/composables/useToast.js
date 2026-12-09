@@ -1,39 +1,18 @@
 /**
  * composables/useToast.js
- * ─────────────────────────────────────────────────────────────
- * A tiny notification system ("toast" messages).
- *
- * Usage from any component:
- *   const { toast, showToast } = useToast()
- *   showToast('Box purchased!', 'success')
- *   showToast('Transaction failed', 'error')
- *
- * The toast auto-dismisses after 3 seconds.
+ * One toast at a time. Errors stay up a little longer than successes.
  */
 
 import { ref } from 'vue'
 
 export function useToast() {
-  // toast is null when hidden, or { message, type } when visible
   const toast = ref(null)
+  let timer = null
 
-  let timer = null  // store the timeout ID so we can cancel it
-
-  /**
-   * showToast(message, type)
-   * @param {string} message - text to display
-   * @param {'success'|'error'} type - controls the colour
-   */
-  function showToast(message, type = 'success') {
-    // Cancel any existing dismiss timer so rapid toasts don't overlap
+  function showToast(message, type = 'success', link = null) {
     if (timer) clearTimeout(timer)
-
-    toast.value = { message, type }
-
-    // Auto-dismiss after 3 seconds
-    timer = setTimeout(() => {
-      toast.value = null
-    }, 3000)
+    toast.value = { message, type, link }
+    timer = setTimeout(() => { toast.value = null }, type === 'error' ? 6000 : 3500)
   }
 
   return { toast, showToast }

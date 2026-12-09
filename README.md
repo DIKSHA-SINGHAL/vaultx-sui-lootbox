@@ -1,4 +1,4 @@
-# VaultX 🎲
+# VaultX
 
 **On-chain loot box game on Sui blockchain with provable fairness**
 
@@ -24,8 +24,8 @@ A fully decentralized loot box game where players spend SUI tokens to buy myster
 ## Features
 
 ✅ **Trustless Randomness** — Sui validator network generates random numbers on-chain  
-✅ **4 Rarity Tiers** — Common (70%), Rare (20%), Epic (8%), Legendary (2%)  
-✅ **Pity System** — Guaranteed Epic after 50 boxes without one  
+✅ **4 Rarity Tiers** — Common (60%), Rare (25%), Epic (12%), Legendary (3%)  
+✅ **Pity System** — Guaranteed Legendary after 30 opens without one  
 ✅ **NFT Transfers** — Items have `store` ability for marketplace composability  
 ✅ **Event Emission** — All actions emit events for indexers  
 ✅ **Admin Controls** — Pause, update weights, adjust price, withdraw treasury
@@ -33,9 +33,9 @@ A fully decentralized loot box game where players spend SUI tokens to buy myster
 ## Quick Start
 
 ### Prerequisites
-- Node.js 16+
+- Node.js 20.19+ (or 22.12+)
 - Sui CLI
-- Slush wallet browser extension
+- Slush (or another Sui) wallet browser extension, set to testnet
 
 ### Frontend
 ```bash
@@ -44,24 +44,35 @@ npm install
 npm run dev
 ```
 
+### Playing for the first time
+1. Install the [Slush](https://slush.app) extension and create a wallet in it.
+2. In Slush settings, switch the network to **Testnet**.
+3. Get free test SUI from the [Sui faucet](https://faucet.sui.io) (one box costs 0.1 SUI plus a little gas).
+4. Open the app and click **Connect Wallet**. If anything is missing, the app shows these steps itself.
+
 ### Smart Contract
 ```bash
 cd contract
 sui move build
+sui move test
 sui client publish --gas-budget 100000000
 ```
+
+If you publish a new version, update `PACKAGE_ID` and `GAME_CONFIG` in
+`frontend/src/config/sui.js` (and the addresses above). `contract/Published.toml`
+records which package is currently deployed.
 
 ## Architecture
 
 **10-module Move package:**
-- `vaultx` — Entry point
-- `constants`, `errors` — Core config
-- `config`, `events` — Shared state
-- `loot_box`, `game_item`, `pity`, `open_box` — Game logic
-- `admin` — Admin operations
+- `vaultx` - Entry point
+- `constants`, `errors` - Core config
+- `config`, `events` - Shared state
+- `loot_box`, `game_item`, `pity`, `open_box` - Game logic
+- `admin` - Admin operations
 
-**Frontend flow:**
-1. Connect Slush wallet
+**Frontend flow** (reads go through Sui gRPC):
+1. Connect a Sui wallet (Slush preferred)
 2. Buy loot box (0.1 SUI)
 3. Open box → on-chain random roll
 4. Receive NFT with rarity + power

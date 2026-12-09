@@ -1,139 +1,117 @@
 /**
  * composables/useGameFlow.js
- * ─────────────────────────────────────────────────────────────
- * Controls the buying and box-opening user flow.
+ * Buying and opening boxes.
  *
- * THE OPENING STAGE MACHINE:
- * Opening a box goes through several visual states:
- *
- *   idle → opening → rolling → reveal → idle
- *
- *   idle:    normal inventory view, click "Open" to start
- *   opening: transaction is in-flight, show spinning box
- *   rolling: tx confirmed, animate the 0-99 number cycling
- *   reveal:  show the minted NFT card with rarity effects
- *
- * WHY A STAGE MACHINE?
- * Instead of a tangle of booleans (isOpening, isRolling, isRevealing),
- * a single `stage` string makes the template v-if conditions cleaner
- * and impossible to be in two states at once.
+ * Opening walks through: idle → opening → rolling → reveal → idle
+ *   opening: waiting on the wallet + chain
+ *   rolling: short count-up that lands on the real on-chain roll
+ *   reveal:  the minted item
  */
 
 import { ref } from 'vue'
 import { buyBox, openBox } from '../services/game.js'
+import { getRarityLabel }  from '../config/rarity.js'
 
-export function useGameFlow(wallet, account, address, loadAll, refreshBalance, showToast) {
-  // ── State ──────────────────────────────────────────────────
-  const buying      = ref(false)    // true while buy transaction is pending
-  const opening     = ref(false)    // true while open transaction is pending
-  const stage       = ref('idle')   // current animation stage (see above)
-  const displayRoll = ref(0)        // the number shown during the roll animation
-  const revealedItem = ref(null)    // the NFT item to show in the reveal card
+export function useGameFlow({ wallet, account, address, priceMist, loadAll, refreshBalance, notify }) {
+  const buying       = ref(false)
+  const opening      = ref(false)
+  const stage        = ref('idle')
+  const displayRoll  = ref(0)
+  const finalRoll    = ref(null)
+  const revealedItem = ref(null)
+  const pityHit      = ref(false)
 
-  // ── Buy Flow ──────────────────────────────────────────────
-  /**
-   * handleBuy()
-   * Sends 0.1 SUI → receives a LootBox in wallet → reloads inventory.
-   */
+  async function refreshAfterTx() {
+    await Promise.all([loadAll(address.value), refreshBalance()])
+  }
+
+  /** Returns true if the purchase went through. */
   async function handleBuy() {
+    if (buying.value) return false
     buying.value = true
     try {
-      await buyBox(wallet.value, account.value)
-      showToast('Box added to inventory!', 'success')
-      // Reload so the new box shows up in the Unopened list
-      await loadAll(address.value)
-      // Show updated balance after spending SUI
-      await refreshBalance()
+      await buyBox(wallet.value, account.value, priceMist.value)
+      notify('Box bought. It is in your Unopened tab.', 'success')
+      await refreshAfterTx()
+      return true
     } catch (err) {
-      showToast(err.message, 'error')
+      notify(readable(err), 'error')
+      return false
     } finally {
       buying.value = false
     }
   }
 
-  // ── Open Flow ─────────────────────────────────────────────
-  /**
-   * handleOpen(box)
-   * Full open sequence: transaction → animation → reveal.
-   *
-   * @param {{ id, boxNumber }} box - the loot box to open
-   */
   async function handleOpen(box) {
+    if (opening.value) return
     opening.value = true
-    stage.value   = 'opening'  // show the spinning box icon
+    stage.value   = 'opening'
+    revealedItem.value = null
+    finalRoll.value    = null
 
     try {
-      // Submit the open_box transaction and wait for on-chain confirmation.
-      // The LootBox is burned and a GameItem is minted inside this call.
-      await openBox(wallet.value, account.value, box.id)
+      const res = await openBox(wallet.value, account.value, box.id)
+      finalRoll.value = res.roll
+      pityHit.value   = res.pity
 
-      // Transaction confirmed — start the dice animation
       stage.value = 'rolling'
-      await animateRoll()  // cycle numbers for ~1.5 seconds
+      await animateRoll(res.roll)
 
-      // Reload inventory to get the newly minted NFT
-      await loadAll(address.value)
-      await refreshBalance()
+      // Kick off the refresh but don't hold the reveal for it
+      refreshAfterTx()
 
-      // The newest item will be at index 0 (most recently minted)
-      const item = gameItems_ref.value[0] // injected below via closure trick
-      if (item) {
-        revealedItem.value = item
+      if (res.item) {
+        revealedItem.value = res.item
         stage.value = 'reveal'
-        showToast(`${item.rarityLabel ?? 'Item'} dropped!`, 'success')
+        notify(`${getRarityLabel(res.item.rarity)}: ${res.item.name}`, 'success')
       } else {
         stage.value = 'idle'
+        notify('Box opened. Your item will show up in My Items.', 'success')
       }
     } catch (err) {
       stage.value = 'idle'
-      showToast(err.message, 'error')
+      notify(readable(err), 'error')
     } finally {
       opening.value = false
     }
   }
 
-  // ── Roll Animation ────────────────────────────────────────
-  /**
-   * animateRoll()
-   * Cycles displayRoll through random numbers to create the
-   * "slot machine" effect before the real result is shown.
-   *
-   * WHY RETURN A PROMISE?
-   * We want to await the animation before showing the reveal card.
-   * Wrapping setInterval in a Promise lets us use async/await
-   * instead of messy callback chains.
-   *
-   * @returns {Promise<void>} resolves when the animation ends
-   */
-  function animateRoll() {
+  // Ticks through random numbers, slowing down, then settles on target.
+  function animateRoll(target) {
     return new Promise(resolve => {
-      let ticks = 0
-      const interval = setInterval(() => {
-        // Random number 0-99 (matches the on-chain range)
-        displayRoll.value = Math.floor(Math.random() * 100)
-        ticks++
-        if (ticks > 25) {
-          // After 25 ticks (~1.75 seconds at 70ms each), stop
-          clearInterval(interval)
-          resolve()
+      let tick = 0
+      const total = 18
+      const step = () => {
+        tick++
+        if (tick >= total) {
+          displayRoll.value = target ?? displayRoll.value
+          return setTimeout(resolve, 350)
         }
-      }, 70) // 70ms between each number change
+        displayRoll.value = Math.floor(Math.random() * 100)
+        setTimeout(step, 40 + tick * 6)
+      }
+      step()
     })
   }
 
   function resetStage() {
+    if (opening.value) return
     stage.value = 'idle'
     revealedItem.value = null
+    finalRoll.value = null
+    pityHit.value = false
   }
-
-  // ── Workaround: inject gameItems ref so reveal works ─────
-  // We need the latest gameItems after loadAll to pick the top item.
-  // The caller (App.vue) injects it after composable setup.
-  let gameItems_ref = { value: [] }
-  function setGameItemsRef(ref_) { gameItems_ref = ref_ }
 
   return {
-    buying, opening, stage, displayRoll, revealedItem,
-    handleBuy, handleOpen, resetStage, setGameItemsRef,
+    buying, opening, stage, displayRoll, finalRoll, revealedItem, pityHit,
+    handleBuy, handleOpen, resetStage,
   }
+}
+
+// Wallet errors are often long or technical; trim to something a person can read.
+export function readable(err) {
+  const msg = String(err?.message || err || 'Something went wrong.')
+  if (/reject|denied|cancel/i.test(msg)) return 'Request cancelled in wallet.'
+  if (/insufficient|balance/i.test(msg) && /gas|coin|sui/i.test(msg)) return 'Not enough SUI to cover the price and gas.'
+  return msg.length > 160 ? msg.slice(0, 157) + '…' : msg
 }

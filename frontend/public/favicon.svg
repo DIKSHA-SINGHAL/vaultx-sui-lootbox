@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="t" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7d5bd6"/><stop offset="1" stop-color="#4a3394"/></linearGradient>
+    <linearGradient id="l" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3d2b7a"/><stop offset="1" stop-color="#241850"/></linearGradient>
+    <linearGradient id="r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a40a8"/><stop offset="1" stop-color="#33246c"/></linearGradient>
+  </defs>
+  <path d="M32 6 56 19 32 32 8 19Z" fill="url(#t)"/>
+  <path d="M8 19 32 32v26L8 45Z" fill="url(#l)"/>
+  <path d="M56 19 32 32v26l24-13Z" fill="url(#r)"/>
+  <path d="M8 19 32 32 56 19M32 32v26" fill="none" stroke="#3ee8ff" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="M32 13.5l6.5 3.6v5.4L32 26l-6.5-3.5v-5.4Z" fill="#0f0a22" stroke="#3ee8ff" stroke-width="1.6"/>
+  <circle cx="32" cy="19.8" r="2.2" fill="#3ee8ff"/>
+  <path d="M40 40.5c0-2.2 1.8-3.8 3.8-3.8s3.6 1.5 3.6 3.4c0 2.6-3.4 3-3.4 5.2M44 48.6v.2" fill="none" stroke="#3ee8ff" stroke-width="2.4" stroke-linecap="round"/>
+</svg>

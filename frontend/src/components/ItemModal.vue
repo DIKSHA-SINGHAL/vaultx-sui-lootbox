@@ -1,19 +1,20 @@
 <template>
   <div class="overlay" @click.self="$emit('close')">
-    <div class="modal panel" role="dialog" aria-modal="true" :aria-label="picked.name">
-      <button class="close" @click="$emit('close')" aria-label="Close">×</button>
-
+    <div class="modal item-modal" role="dialog" aria-modal="true" :aria-label="picked.name">
+      <div class="bar">
+        <span class="bar-t">Item details</span>
+        <button class="close" @click="$emit('close')" aria-label="Close">✕</button>
+      </div>
       <ItemCard :item="item" size="large" />
-
       <dl class="kv">
         <div><dt>Rarity</dt><dd :style="{ color: rarity.color }">{{ rarity.label }}</dd></div>
-        <div><dt>Power</dt><dd class="mono">{{ item.power }}</dd></div>
+        <div><dt>Power</dt><dd>⚡ {{ item.power }}</dd></div>
         <div><dt>From box</dt><dd class="mono">#{{ item.originBox }}</dd></div>
         <div><dt>Minted</dt><dd>{{ fmtDate(item.mintedAt) }}</dd></div>
         <div><dt>On-chain name</dt><dd>{{ item.name }}</dd></div>
         <div>
           <dt>Object</dt>
-          <dd><a class="mono link" :href="explorerUrl" target="_blank" rel="noopener">{{ shortAddr(item.id) }}</a></dd>
+          <dd><a class="mono link" :href="explorerUrl" target="_blank" rel="noopener">{{ shortAddr(item.id) }} ↗</a></dd>
         </div>
       </dl>
     </div>
@@ -48,35 +49,34 @@ export default {
 </script>
 
 <style scoped>
-.overlay {
-  position: fixed; inset: 0; z-index: 200;
-  background: rgba(10, 9, 8, 0.78);
-  display: flex; align-items: center; justify-content: center;
-  padding: 16px;
-}
-.modal {
-  position: relative;
-  width: 100%; max-width: 340px;
-  max-height: calc(100vh - 32px); overflow-y: auto;
-  padding: 16px;
-  animation: rise .15s ease-out;
+.item-modal { max-width: 360px; padding: 16px; }
+.bar { display: flex; align-items: center; justify-content: space-between; margin: -2px 2px 12px; }
+.bar-t {
+  font-family: var(--display); font-weight: 700;
+  font-size: 0.8rem; letter-spacing: 0.22em; text-transform: uppercase;
+  color: var(--purple-hi);
 }
 .close {
-  position: absolute; top: 20px; right: 20px; z-index: 1;
-  width: 28px; height: 28px; border-radius: 4px;
-  font-size: 1.2rem; line-height: 1; color: var(--muted);
-  background: var(--panel);
+  width: 32px; height: 32px; border-radius: 8px;
+  display: grid; place-items: center;
+  font-size: 0.95rem; line-height: 1;
+  color: var(--body);
+  background: var(--purple-soft);
+  border: 1px solid var(--purple-line);
+  transition: color .15s, background .15s, border-color .15s;
 }
-.close:hover { color: var(--text); }
+.close:hover { color: #fff; background: rgba(var(--purple-rgb), 0.3); border-color: var(--purple); }
 
 .kv { margin-top: 14px; }
 .kv > div {
   display: flex; justify-content: space-between; gap: 12px;
-  padding: 8px 2px; border-bottom: 1px solid var(--line);
-  font-size: 0.85rem;
+  padding: 9px 4px;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.88rem;
 }
 .kv > div:last-child { border-bottom: none; }
 .kv dt { color: var(--muted); }
-.kv dd { text-align: right; }
-.link { color: var(--text); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-2); }
+.kv dd { text-align: right; color: var(--text); }
+.link { color: var(--accent); text-decoration: none; }
+.link:hover { text-decoration: underline; text-underline-offset: 3px; }
 </style>

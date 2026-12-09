@@ -1,184 +1,132 @@
 <template>
-  <section class="section">
-    <div class="section-label">Get a Box</div>
+  <section class="hero">
+    <div class="copy">
+      <span class="tag">◆ 1 random NFT inside</span>
+      <h1>Mystery<br>loot box</h1>
+      <p>
+        Every box holds one item. Its rarity is rolled on-chain by Sui's random beacon,
+        so nobody can rig the result.
+      </p>
 
-    <div class="buy-card" :class="{ busy: buying || paused }" @click="!buying && !paused && $emit('buy')">
-      <div class="buy-left">
-        <div class="buy-icon">📦</div>
+      <div class="buyrow">
         <div>
-          <div class="buy-title">Loot Box</div>
-          <div class="buy-sub">Random NFT inside · Provably fair on-chain roll</div>
+          <div class="price-k">Price</div>
+          <div class="price">{{ price }}<span>SUI</span></div>
         </div>
-      </div>
-      <div class="buy-right">
-        <div class="buy-price">{{ price }} <span class="price-unit">SUI</span></div>
-        <button class="buy-btn" :disabled="buying || paused" @click.stop="$emit('buy')">
+        <button class="btn btn-primary btn-lg buy-btn" :disabled="buying || paused" @click="$emit('buy')">
           <span v-if="buying" class="spinner"></span>
-          {{ paused ? 'PAUSED' : buying ? 'CONFIRM IN WALLET' : 'BUY NOW' }}
+          {{ paused ? 'Sales paused' : buying ? 'Confirm in wallet' : 'Buy box' }}
         </button>
       </div>
+      <p v-if="paused" class="paused">The vault is closed for now. Check back soon.</p>
     </div>
 
-    <div class="rate-card">
-      <div class="rate-head">
-        <div class="section-label">Drop Rates</div>
-        <div v-if="totalSold != null" class="sold">{{ totalSold }} boxes sold</div>
-      </div>
-
-      <div v-for="r in rarities" :key="r.id" class="rate-row">
-        <div class="rate-top">
-          <span :style="{ color: r.color }" class="rate-name">{{ r.label }}</span>
-          <span class="rate-pct">{{ r.pct }}% <span class="power">· power {{ r.powerMin }}–{{ r.powerMax }}</span></span>
-        </div>
-        <div class="rate-track">
-          <div class="rate-fill" :style="{ width: r.pct + '%', background: r.color, boxShadow: `0 0 8px ${r.color}` }"></div>
-        </div>
-      </div>
-    </div>
-
-    <div class="rate-card">
-      <div class="section-label" style="margin-bottom: 10px">Pity System</div>
-      <div class="pity-row">
-        <div class="pity-star">★</div>
-        <span>
-          After 30 consecutive non-Legendary opens, your next box is
-          <span class="legendary">guaranteed Legendary</span>.
-          The counter resets on any Legendary drop.
-        </span>
-      </div>
-    </div>
+    <CrateArt class="art" :size="crateSize" rings />
   </section>
 </template>
 
 <script>
-import { computed } from 'vue'
+import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
 import { mistsToSui } from '../utils/format.js'
+import CrateArt from './CrateArt.vue'
 
 export default {
   name: 'BuySection',
+  components: { CrateArt },
   props: {
     buying:    { type: Boolean, default: false },
     paused:    { type: Boolean, default: false },
     priceMist: { type: [BigInt, Number, String], required: true },
-    totalSold: { type: [String, Number], default: null },
-    rarities:  { type: Array, required: true },
   },
   emits: ['buy'],
   setup(props) {
     const price = computed(() => String(Number(mistsToSui(props.priceMist))))
-    return { price }
+
+    const narrow = ref(window.innerWidth <= 720)
+    const onResize = () => { narrow.value = window.innerWidth <= 720 }
+    onMounted(() => window.addEventListener('resize', onResize))
+    onBeforeUnmount(() => window.removeEventListener('resize', onResize))
+    const crateSize = computed(() => (narrow.value ? 140 : 210))
+
+    return { price, crateSize }
   },
 }
 </script>
 
 <style scoped>
-.section { display: flex; flex-direction: column; gap: 14px; }
-
-.section-label {
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.15em;
-  color: var(--muted);
-  text-transform: uppercase;
-}
-
-/* ── Buy card ────────────────────────────────────── */
-.buy-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 1.4rem 1.5rem;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  cursor: pointer;
-  transition: border-color .15s, box-shadow .15s;
+.hero {
   position: relative;
-  overflow: hidden;
+  max-width: 980px;
+  margin: 10px auto 0;
+  min-height: 380px;
+  padding: 44px 52px;
+  border-radius: 16px;
+  display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 20px;
+  background:
+    radial-gradient(420px 320px at 78% 50%, rgba(var(--accent-rgb), 0.08), transparent 65%),
+    radial-gradient(520px 380px at 10% 100%, rgba(var(--purple-rgb), 0.16), transparent 65%),
+    linear-gradient(160deg, #2b204f, #1b1435);
+  border: 1px solid var(--purple-line);
+  box-shadow: 0 0 26px rgba(var(--purple-rgb), 0.12), inset 0 0 60px rgba(var(--accent-rgb), 0.025);
 }
-.buy-card::before {
-  content: '';
-  position: absolute; top: 0; left: 0; right: 0; height: 2px;
-  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+/* a light that travels around the border */
+.hero::before {
+  content: ''; position: absolute; inset: -1px;
+  border-radius: 16px; padding: 1px;
+  background: conic-gradient(from var(--a), transparent 0 70%, rgba(var(--purple-rgb), 0.6) 77%, rgba(var(--accent-rgb), 0.6) 83%, transparent 90%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: orbit 5s linear infinite;
+  pointer-events: none;
 }
-.buy-card:hover:not(.busy) {
-  border-color: rgba(0, 255, 136, 0.3);
-  box-shadow: 0 0 24px rgba(0, 255, 136, 0.08);
-}
-.buy-card.busy { cursor: default; }
+@property --a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@keyframes orbit { to { --a: 360deg; } }
 
-.buy-left  { display: flex; align-items: center; gap: 1rem; }
-.buy-icon  { font-size: 2.5rem; line-height: 1; }
-.buy-title { font-family: var(--display); font-weight: 700; font-size: 1.2rem; letter-spacing: 0.04em; }
-.buy-sub   { font-size: 0.78rem; color: var(--muted); }
-
-.buy-right { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; flex-shrink: 0; }
-
-.buy-price {
-  font-family: var(--display);
-  font-size: 1.8rem; font-weight: 700; line-height: 1;
-  color: var(--accent);
-  text-shadow: 0 0 18px rgba(0, 255, 136, 0.25);
-}
-.price-unit { font-size: 0.8rem; color: var(--muted); text-shadow: none; }
-
-.buy-btn {
+.tag {
   display: inline-flex; align-items: center; gap: 8px;
-  background: var(--accent); color: #000;
-  padding: 0.6rem 1.4rem;
+  padding: 5px 10px;
+  border-radius: 4px;
+  background: var(--purple-soft);
+  border: 1px solid var(--purple-line);
+  font-family: var(--display); font-weight: 700;
+  font-size: 0.78rem; letter-spacing: 0.24em; text-transform: uppercase;
+  color: var(--purple-hi);
+}
+h1 {
+  margin: 14px 0 12px;
   font-family: var(--display);
-  font-size: 0.95rem; font-weight: 700;
-  letter-spacing: 0.08em;
-  border-radius: 3px;
-  transition: all .15s;
+  font-size: 3.6rem; line-height: .95;
+  letter-spacing: 0.04em; text-transform: uppercase;
+  text-shadow: 0 0 16px rgba(var(--accent-rgb), 0.12);
 }
-.buy-btn:hover:not(:disabled) { background: #00ffaa; box-shadow: 0 4px 20px rgba(0, 255, 136, 0.3); }
-.buy-btn:disabled { opacity: 0.6; }
+.copy > p { max-width: 420px; color: var(--body); line-height: 1.65; }
 
-/* ── Drop rate card ───────────────────────────────── */
-.rate-card {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 1.2rem 1.5rem;
+.buyrow { display: flex; align-items: flex-end; gap: 22px; margin-top: 28px; flex-wrap: wrap; }
+.price-k { font-size: 0.65rem; letter-spacing: 0.2em; color: var(--faint); text-transform: uppercase; margin-bottom: 6px; }
+.price {
+  font-family: var(--display); font-weight: 700;
+  font-size: 2.8rem; line-height: .9;
+  color: var(--accent);
+  text-shadow: 0 0 9px rgba(var(--accent-rgb), 0.35);
 }
-.rate-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 14px; }
-.sold { font-size: 0.75rem; color: var(--muted); }
+.price span { margin-left: 4px; font-size: 1rem; letter-spacing: 0.1em; color: var(--muted); text-shadow: none; }
+.buy-btn { min-width: 220px; }
+.paused { margin-top: 14px; font-size: 0.88rem; color: var(--legendary); }
 
-.rate-row { margin-bottom: 12px; }
-.rate-row:last-child { margin-bottom: 0; }
-.rate-top { display: flex; justify-content: space-between; font-size: 0.85rem; margin-bottom: 5px; }
-.rate-name { font-weight: 600; }
-.rate-pct { color: var(--muted); }
-.power { color: var(--faint); font-size: 0.78rem; }
-
-.rate-track {
-  height: 5px;
-  background: rgba(255, 255, 255, 0.06);
-  border-radius: 10px;
-  overflow: hidden;
-}
-.rate-fill { height: 100%; border-radius: 10px; transition: width .6s ease; }
-
-/* ── Pity row ─────────────────────────────────────── */
-.pity-row {
-  display: flex; align-items: flex-start; gap: 0.75rem;
-  font-size: 0.85rem; color: var(--muted); line-height: 1.5;
-}
-.pity-star {
-  width: 20px; height: 20px; flex-shrink: 0;
-  background: var(--accent-soft);
-  border: 1px solid rgba(0, 255, 136, 0.2);
-  border-radius: 3px;
-  display: grid; place-items: center;
-  font-size: 0.75rem; font-weight: 700; color: var(--accent);
-}
-.legendary { color: var(--legendary); font-weight: 600; }
-
-@media (max-width: 520px) {
-  .buy-card { flex-direction: column; align-items: stretch; }
-  .buy-right { flex-direction: row; align-items: center; justify-content: space-between; }
-  .power { display: none; }
+@media (max-width: 720px) {
+  .hero {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    text-align: center;
+    min-height: 0;
+    padding: 24px 20px;
+  }
+  .art { order: -1; margin: -6px 0 -10px; }
+  h1 { font-size: 2.4rem; }
+  .copy > p { margin: 0 auto; font-size: 0.95rem; }
+  .tag { font-size: 0.7rem; letter-spacing: 0.18em; }
+  .buyrow { flex-direction: column; align-items: stretch; gap: 16px; }
+  .buy-btn { width: 100%; min-width: 0; }
 }
 </style>

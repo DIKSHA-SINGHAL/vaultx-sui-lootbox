@@ -5,7 +5,7 @@
 
 ## What It Is
 
-A fully decentralized loot box game where players spend SUI tokens to buy mystery boxes and receive randomly generated NFTs. The randomness comes directly from Sui's validator network — no server, no admin manipulation.
+A fully decentralized loot box game where players spend SUI tokens to buy mystery boxes and receive randomly generated NFTs. The randomness comes directly from Sui's validator network; no server, no admin manipulation.
 
 ## Tech Stack
 
@@ -23,12 +23,12 @@ A fully decentralized loot box game where players spend SUI tokens to buy myster
 
 ## Features
 
-✅ **Trustless Randomness** — Sui validator network generates random numbers on-chain  
-✅ **4 Rarity Tiers** — Common (60%), Rare (25%), Epic (12%), Legendary (3%)  
-✅ **Pity System** — Guaranteed Legendary after 30 opens without one  
-✅ **NFT Transfers** — Items have `store` ability for marketplace composability  
-✅ **Event Emission** — All actions emit events for indexers  
-✅ **Admin Controls** — Pause, update weights, adjust price, withdraw treasury
+- **Trustless Randomness**: Sui validator network generates random numbers on-chain  
+- **4 Rarity Tiers**: Common (60%), Rare (25%), Epic (12%), Legendary (3%)  
+- **Pity System**: Guaranteed Legendary after 30 opens without one  
+- **NFT Transfers**: Items have `store` ability for marketplace composability  
+- **Event Emission**: All actions emit events for indexers  
+- **Admin Controls**: Pause, update weights, adjust price, withdraw treasury
 
 ## Quick Start
 
@@ -65,11 +65,11 @@ records which package is currently deployed.
 ## Architecture
 
 **10-module Move package:**
-- `vaultx` - Entry point
-- `constants`, `errors` - Core config
-- `config`, `events` - Shared state
-- `loot_box`, `game_item`, `pity`, `open_box` - Game logic
-- `admin` - Admin operations
+- `vaultx`: Entry point
+- `constants`, `errors`: Core config
+- `config`, `events`: Shared state
+- `loot_box`, `game_item`, `pity`, `open_box`: Game logic
+- `admin`: Admin operations
 
 **Frontend flow** (reads go through Sui gRPC):
 1. Connect a Sui wallet (Slush preferred)

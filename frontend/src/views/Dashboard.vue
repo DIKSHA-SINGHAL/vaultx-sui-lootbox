@@ -5,6 +5,7 @@
       :address="wallet.address.value"
       :balance="wallet.balance.value"
       :wallet-name="wallet.walletName.value"
+      :power="totalPower"
       @home="goHome"
       @disconnect="wallet.disconnect"
     />
@@ -22,7 +23,7 @@
         <button class="btn btn-sm" @click="refresh">Try again</button>
       </div>
 
-      <div v-show="activeTab === 'buy'">
+      <div v-show="activeTab === 'buy'" class="page">
         <FundingNotice
           v-if="needsFunds"
           :address="wallet.address.value"
@@ -35,13 +36,11 @@
           :buying="game.buying.value"
           :paused="inv.paused.value"
           :price-mist="inv.priceMist.value"
-          :total-sold="inv.totalSold.value"
-          :rarities="RARITIES"
           @buy="buy"
         />
       </div>
 
-      <div v-show="activeTab === 'boxes'">
+      <div v-show="activeTab === 'boxes'" class="page">
         <BoxesSection
           :loot-boxes="inv.lootBoxes.value"
           :stage="game.stage.value"
@@ -57,28 +56,31 @@
         <EmptyState
           v-if="showEmpty('boxes')"
           title="No unopened boxes"
-          action="Go to shop"
+          text="Buy a box and it will wait here until you open it."
+          action="Buy a box"
+          crate
           @action="switchTab('buy')"
         />
       </div>
 
-      <div v-show="activeTab === 'nfts'">
+      <div v-show="activeTab === 'nfts'" class="page">
         <CollectionSection
           :game-items="inv.gameItems.value"
+          :total-power="totalPower"
           @transfer="transferTarget = $event"
-          @burn="burn"
+          @burn="burnTarget = $event"
           @view-item="viewingItem = $event"
         />
         <EmptyState
           v-if="showEmpty('nfts')"
           title="Nothing here yet"
           :text="inv.lootBoxes.value.length ? 'You have boxes waiting to be opened.' : 'Buy a box and open it to get your first item.'"
-          :action="inv.lootBoxes.value.length ? 'Open a box' : 'Go to shop'"
+          :action="inv.lootBoxes.value.length ? 'Open a box' : 'Buy a box'"
           @action="switchTab(inv.lootBoxes.value.length ? 'boxes' : 'buy')"
         />
       </div>
 
-      <div v-show="activeTab === 'rulebook'">
+      <div v-show="activeTab === 'rulebook'" class="page">
         <RulesTab />
       </div>
 
@@ -96,6 +98,14 @@
       :busy="transferring"
       @close="transferTarget = null"
       @confirm="transfer"
+    />
+
+    <BurnModal
+      v-if="burnTarget"
+      :item="burnTarget"
+      :busy="burning"
+      @close="burnTarget = null"
+      @confirm="burn"
     />
 
     <ToastNotification v-if="ui.toast.value" :toast="ui.toast.value" />
@@ -124,12 +134,13 @@ import TransferModal     from '../components/TransferModal.vue'
 import ToastNotification from '../components/ToastNotification.vue'
 import EmptyState        from '../components/EmptyState.vue'
 import FundingNotice     from '../components/FundingNotice.vue'
+import BurnModal         from '../components/BurnModal.vue'
 
 export default {
   name: 'Dashboard',
   components: {
     AppHeader, NavTabs, BuySection, BoxesSection, CollectionSection,
-    RulesTab, ItemModal, TransferModal, ToastNotification, EmptyState, FundingNotice,
+    RulesTab, ItemModal, TransferModal, ToastNotification, EmptyState, FundingNotice, BurnModal,
   },
   props: {
     wallet: { type: Object, required: true },
@@ -164,7 +175,11 @@ export default {
     function switchTab(name) {
       activeTab.value = name
       if (name !== 'boxes') game.resetStage()
+      window.scrollTo({ top: 0 })
     }
+
+    const totalPower = computed(() =>
+      inv.gameItems.value.reduce((sum, it) => sum + Number(it.power || 0), 0))
 
     function goHome() {
       switchTab('buy')
@@ -223,25 +238,34 @@ export default {
       }
     }
 
-    async function burn(item) {
+    const burnTarget = ref(null)
+    const burning    = ref(false)
+
+    async function burn() {
+      const item = burnTarget.value
+      if (!item || burning.value) return
       const name = pickItem(item.rarity, item.id).name
-      if (!window.confirm(`Burn ${name} (#${item.originBox})? It will be destroyed for good.`)) return
+      burning.value = true
       try {
         const txn = await burnItem(w.wallet.value, w.account.value, item.id)
+        burnTarget.value = null
+        if (viewingItem.value?.id === item.id) viewingItem.value = null
         ui.showToast(`${name} burned.`, 'success', EXPLORER_TX(txn.digest))
         await refresh()
       } catch (e) {
         ui.showToast(readable(e), 'error')
+      } finally {
+        burning.value = false
       }
     }
 
     return {
       RARITIES,
       activeTab, switchTab, goHome, showEmpty,
-      viewingItem, transferTarget, transferring,
+      viewingItem, transferTarget, transferring, burnTarget, burning,
       ui, inv, game,
       refresh, buy, transfer, burn,
-      needsFunds, neededMist, mistsToSui,
+      needsFunds, neededMist, mistsToSui, totalPower,
     }
   },
 }
@@ -252,22 +276,28 @@ export default {
 
 .main {
   width: 100%;
-  max-width: 760px;
+  max-width: 1180px;
   margin: 0 auto;
-  padding: 8px 20px 80px;
+  padding: 0 28px 80px;
+}
+.page { animation: rise .3s ease-out; }
+
+@media (max-width: 720px) {
+  .main { padding: 18px 14px 110px; }
 }
 
 .banner {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 10px 14px; margin-bottom: 24px;
-  border: 1px solid rgba(224, 102, 90, .35);
-  border-radius: var(--radius);
+  padding: 12px 16px; margin-bottom: 24px;
+  border: 1px solid rgba(255, 90, 90, .35);
+  background: rgba(255, 90, 90, .06);
+  border-radius: 10px;
   color: var(--danger); font-size: 0.875rem;
 }
 
 .loading {
   display: flex; align-items: center; justify-content: center; gap: 10px;
-  padding: 40px 0;
-  color: var(--faint); font-size: 0.875rem;
+  padding: 60px 0;
+  color: var(--muted); font-size: 0.9rem;
 }
 </style>

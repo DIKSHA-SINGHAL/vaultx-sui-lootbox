@@ -1,6 +1,6 @@
 <template>
   <div class="overlay" @click.self="!busy && $emit('close')">
-    <form class="modal panel" @submit.prevent="submit">
+    <form class="modal transfer" @submit.prevent="submit">
       <h2 class="title">Transfer Item</h2>
       <p class="sub">{{ picked.name }} <span class="mono">#{{ item.originBox }}</span> will leave your wallet. This can't be undone.</p>
 
@@ -76,32 +76,33 @@ export default {
 </script>
 
 <style scoped>
-.overlay {
-  position: fixed; inset: 0; z-index: 200;
-  background: rgba(10, 9, 8, 0.78);
-  display: flex; align-items: center; justify-content: center;
-  padding: 16px;
+.transfer { max-width: 420px; padding: 26px; }
+.title {
+  font-family: var(--display); font-weight: 700;
+  font-size: 1.4rem; letter-spacing: 0.06em;
+  margin-bottom: 6px;
 }
-.modal {
-  width: 100%; max-width: 400px;
-  padding: 24px;
-  animation: rise .15s ease-out;
-}
-.title { font-size: 1.05rem; font-weight: 600; margin-bottom: 6px; }
-.sub { color: var(--muted); font-size: 0.875rem; margin-bottom: 20px; }
-
+.sub { color: var(--body); font-size: 0.9rem; margin-bottom: 22px; }
+.sub .mono { color: var(--muted); }
 .field { display: block; }
-.label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 6px; }
-.input {
-  width: 100%; height: 40px; padding: 0 12px;
-  background: var(--bg);
-  border: 1px solid var(--line-2);
-  border-radius: var(--radius);
-  font-size: 0.85rem;
+.label {
+  display: block; margin-bottom: 8px;
+  font-size: 0.65rem; letter-spacing: 0.2em; text-transform: uppercase;
+  color: var(--faint);
 }
-.input:focus { outline: none; border-color: var(--muted); }
-
-.error { color: var(--danger); font-size: 0.8rem; margin-top: 8px; }
-
-.actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 22px; }
+.input {
+  width: 100%; height: 46px; padding: 0 14px;
+  background: rgba(14, 9, 32, 0.6);
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  font-size: 0.85rem;
+  transition: border-color .15s, box-shadow .15s;
+}
+.input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.12); }
+.error { color: var(--danger); font-size: 0.82rem; margin-top: 8px; }
+.actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; }
+@media (max-width: 480px) {
+  .actions { flex-direction: column-reverse; }
+  .actions .btn { width: 100%; }
+}
 </style>

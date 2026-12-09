@@ -1,75 +1,73 @@
 <template>
   <section>
-    <!-- Opening / rolling -->
-    <div v-if="stage === 'opening' || stage === 'rolling'" class="stage panel">
-      <template v-if="stage === 'opening'">
-        <div class="anim-box">📦</div>
-        <p class="stage-text">Opening box... approve in your wallet</p>
-      </template>
-      <template v-else>
-        <div class="roll">{{ String(displayRoll).padStart(2, '0') }}</div>
-        <p class="stage-text">On-chain roll</p>
-      </template>
+    <!-- Waiting on the wallet / chain -->
+    <div v-if="stage === 'opening'" class="stage">
+      <CrateArt :size="170" shaking />
+      <p class="stage-k">Opening box</p>
+      <p class="stage-sub">Approve in your wallet, then the chain rolls your item.</p>
+    </div>
+
+    <!-- Counting up to the real on-chain roll -->
+    <div v-else-if="stage === 'rolling'" class="stage">
+      <p class="stage-k">Rolling on-chain</p>
+      <div class="roll">{{ String(displayRoll).padStart(2, '0') }}</div>
     </div>
 
     <!-- Reveal -->
-    <div v-else-if="stage === 'reveal' && revealedItem" class="reveal">
-      <div class="reveal-card">
-        <ItemCard :item="revealedItem" size="large" />
+    <div v-else-if="stage === 'reveal' && revealedItem" :class="['reveal', rarity.key]" :style="{ '--c': rarity.color }">
+      <div v-if="big" class="rays"></div>
+      <div class="burst"></div>
+      <div class="shock"></div>
+      <div v-if="big" class="shock s2"></div>
+      <div v-if="big" class="confetti" aria-hidden="true">
+        <i v-for="c in confetti" :key="c.id" :style="c.style"></i>
       </div>
-      <div class="reveal-side">
-        <div class="eyebrow">You got</div>
-        <h2 class="page-title">{{ picked.name }}</h2>
-        <dl class="kv">
-          <div><dt>Rarity</dt><dd :style="{ color: rarity.color, fontWeight: 600 }">{{ rarity.label }}</dd></div>
-          <div><dt>Power</dt><dd>⚡ {{ revealedItem.power }}</dd></div>
-          <div v-if="finalRoll != null"><dt>Roll</dt><dd>{{ finalRoll }} / 99</dd></div>
-        </dl>
-        <p v-if="pityHit" class="pity-note">Pity rule kicked in — this one was guaranteed.</p>
+
+      <div class="reveal-inner">
+        <div class="tier-banner">{{ rarity.label }} drop</div>
+        <ItemCard class="reveal-card" :item="revealedItem" size="large" />
+        <div class="roll-line">
+          On-chain roll <b>{{ finalRoll }}</b> <span>(0–99)</span>
+          <template v-if="pityHit"> · <em>Pity guarantee</em></template>
+        </div>
         <div class="reveal-actions">
-          <button v-if="lootBoxes.length" class="btn btn-primary" @click="$emit('dismiss')">
-            Open next ({{ lootBoxes.length }} left)
+          <button class="btn btn-lg" @click="$emit('viewCollection')">View collection</button>
+          <button class="btn btn-primary btn-lg" @click="$emit('dismiss')">
+            {{ lootBoxes.length ? `Open next (${lootBoxes.length})` : 'Done' }}
           </button>
-          <button v-else class="btn btn-primary" @click="$emit('dismiss')">Done</button>
-          <button class="btn" @click="$emit('viewCollection')">See all items</button>
         </div>
       </div>
     </div>
 
-    <!-- List -->
+    <!-- Boxes waiting to be opened -->
     <div v-else-if="lootBoxes.length">
-      <div class="section-label">Unopened <span class="count-badge">{{ lootBoxes.length }}</span></div>
-      <ul class="list">
-        <li
-          v-for="box in lootBoxes"
-          :key="box.id"
-          :class="['row', { disabled: opening }]"
-          @click="!opening && $emit('open', box)"
-        >
-          <div class="row-left">
-            <div class="num-badge">{{ box.boxNumber }}</div>
-            <div>
-              <div class="row-title">Box #{{ box.boxNumber }}</div>
-              <div class="row-sub">{{ fmtDate(box.purchasedAt) }}</div>
-            </div>
-          </div>
-          <div class="open-chip">{{ opening ? '...' : 'Open →' }}</div>
-        </li>
-      </ul>
+      <div class="sec-title">
+        Your boxes <span>{{ lootBoxes.length }} ready</span>
+      </div>
+      <div class="boxes">
+        <div v-for="box in lootBoxes" :key="box.id" class="box">
+          <span class="no">#{{ box.boxNumber }}</span>
+          <CrateArt :size="crateSize" />
+          <div class="when">Bought {{ fmtDate(box.purchasedAt) }}</div>
+          <button class="btn btn-primary open" :disabled="opening" @click="$emit('open', box)">Open</button>
+        </div>
+      </div>
     </div>
   </section>
 </template>
 
 <script>
-import { computed } from 'vue'
+import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
 import { fmtDate }   from '../utils/format.js'
 import { getRarity } from '../config/rarity.js'
-import { pickItem }  from '../config/items.js'
 import ItemCard      from './ItemCard.vue'
+import CrateArt      from './CrateArt.vue'
+
+const CONFETTI_COLOURS = ['#ffb020', 'var(--accent)', '#b04dff', '#3d8bff', '#ffffff']
 
 export default {
   name: 'BoxesSection',
-  components: { ItemCard },
+  components: { ItemCard, CrateArt },
   props: {
     lootBoxes:    { type: Array,   required: true },
     stage:        { type: String,  default: 'idle' },
@@ -82,104 +80,145 @@ export default {
   emits: ['open', 'dismiss', 'viewCollection'],
   setup(props) {
     const rarity = computed(() => getRarity(props.revealedItem?.rarity))
-    const picked = computed(() => props.revealedItem ? pickItem(props.revealedItem.rarity, props.revealedItem.id) : {})
-    return { fmtDate, rarity, picked }
+    // Epic and Legendary get the full show: rays, double shockwave, confetti
+    const big = computed(() => (props.revealedItem?.rarity ?? 0) >= 2)
+
+    const confetti = Array.from({ length: 36 }, (_, i) => ({
+      id: i,
+      style: {
+        left: `${Math.random() * 100}%`,
+        background: CONFETTI_COLOURS[i % CONFETTI_COLOURS.length],
+        animationDelay: `${Math.random() * 3.6}s`,
+        animationDuration: `${2.8 + Math.random() * 2}s`,
+      },
+    }))
+
+    const narrow = ref(window.innerWidth <= 720)
+    const onResize = () => { narrow.value = window.innerWidth <= 720 }
+    onMounted(() => window.addEventListener('resize', onResize))
+    onBeforeUnmount(() => window.removeEventListener('resize', onResize))
+    const crateSize = computed(() => (narrow.value ? 96 : 130))
+
+    return { fmtDate, rarity, big, confetti, crateSize }
   },
 }
 </script>
 
 <style scoped>
-.section-label {
-  font-size: 0.72rem; font-weight: 600;
-  letter-spacing: 0.15em; text-transform: uppercase;
-  color: var(--muted);
-  display: flex; align-items: center; gap: 8px;
-  margin-bottom: 12px;
+.sec-title {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 16px;
+  font-family: var(--display); font-weight: 700;
+  font-size: 0.9rem; letter-spacing: 0.22em; text-transform: uppercase;
+  color: var(--purple-hi);
 }
-.count-badge {
-  background: var(--accent); color: #000;
-  font-size: 0.6rem; font-weight: 700; letter-spacing: 0;
-  padding: 1px 7px; border-radius: 999px;
-}
+.sec-title span { letter-spacing: 0.1em; color: var(--faint); }
 
-.list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
-.row {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 14px 16px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  cursor: pointer;
-  transition: border-color .15s, box-shadow .15s;
+.boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 18px; }
+.box {
+  position: relative;
+  display: flex; flex-direction: column; align-items: center;
+  padding: 26px 20px 20px;
+  border-radius: 14px;
+  text-align: center;
+  border: 1px solid var(--purple-line);
+  background:
+    radial-gradient(circle at 50% 35%, rgba(var(--purple-rgb), 0.16), transparent 60%),
+    linear-gradient(160deg, #2b204f, #1b1435);
+  box-shadow: 0 0 14px rgba(var(--purple-rgb), 0.08);
+  transition: transform .2s, box-shadow .2s;
 }
-.row:hover:not(.disabled) { border-color: var(--accent); box-shadow: 0 0 14px rgba(0, 255, 136, 0.08); }
-.row.disabled { cursor: not-allowed; opacity: 0.5; }
-.row-left { display: flex; align-items: center; gap: 12px; }
-.num-badge {
-  width: 36px; height: 36px; flex-shrink: 0;
-  background: var(--accent-soft);
-  border: 1px solid rgba(0, 255, 136, 0.2);
-  border-radius: 8px;
-  display: grid; place-items: center;
-  font-family: var(--display); font-weight: 700; font-size: 0.9rem;
-  color: var(--accent);
+.box:hover { transform: translateY(-4px); border-color: rgba(var(--purple-rgb), 0.6); box-shadow: 0 0 24px rgba(var(--purple-rgb), 0.22); }
+.no {
+  position: absolute; top: 12px; left: 12px;
+  padding: 3px 8px; border-radius: 4px;
+  font-family: var(--mono); font-size: 0.75rem;
+  color: var(--purple-hi); background: var(--purple-soft); border: 1px solid var(--purple-line);
 }
-.row-title { font-family: var(--display); font-size: 1rem; font-weight: 700; letter-spacing: 0.03em; }
-.row-sub { font-size: 0.72rem; color: var(--faint); }
-.open-chip {
-  padding: 6px 14px;
-  border: 1px solid var(--line-2);
-  border-radius: 6px;
-  font-size: 0.78rem; font-weight: 600;
-  color: var(--accent);
-  transition: all .15s;
-}
-.row:hover:not(.disabled) .open-chip { border-color: var(--accent); background: var(--accent-soft); }
+.when { margin: 10px 0 16px; font-size: 0.82rem; color: var(--muted); }
+.open { width: 100%; }
 
+/* opening + rolling */
 .stage {
-  min-height: 260px;
+  min-height: 420px;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 18px; padding: 32px; text-align: center;
+  gap: 12px; text-align: center;
 }
-.anim-box { font-size: 56px; animation: spinBox 0.6s linear infinite; }
-@keyframes spinBox { from { transform: rotateY(0deg); } to { transform: rotateY(360deg); } }
-.stage-text {
-  color: var(--muted);
-  font-size: 0.72rem; font-weight: 600;
-  letter-spacing: 3px; text-transform: uppercase;
-  animation: blink 1s ease-in-out infinite;
+.stage-k {
+  font-family: var(--display); font-weight: 700;
+  letter-spacing: 0.4em; text-transform: uppercase;
+  color: var(--purple-hi);
+  animation: pulse 1.4s ease-in-out infinite;
 }
-@keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+.stage-sub { font-size: 0.88rem; color: var(--faint); }
 .roll {
-  font-family: var(--display);
-  font-size: 6rem; line-height: 1; font-weight: 700;
+  font-family: var(--display); font-weight: 700;
+  font-size: 6.5rem; line-height: 1;
   color: var(--accent);
-  text-shadow: 0 0 40px rgba(0, 255, 136, 0.45);
+  text-shadow: 0 0 13px rgba(var(--accent-rgb), 0.5), 0 0 33px rgba(var(--accent-rgb), 0.25);
 }
 
+/* reveal */
 .reveal {
-  display: grid;
-  grid-template-columns: 240px 1fr;
-  gap: 32px;
-  align-items: start;
-  animation: rise .25s ease-out;
+  position: relative;
+  min-height: 640px;
+  display: grid; place-items: center;
+  overflow: hidden;
+  border-radius: 16px;
 }
-.reveal-side { padding-top: 4px; }
-.reveal-side .page-title { margin: 4px 0 18px; color: var(--accent); text-shadow: 0 0 24px rgba(0, 255, 136, 0.3); }
-
-.kv { border-top: 1px solid var(--line); margin-bottom: 18px; }
-.kv > div {
-  display: flex; justify-content: space-between;
-  padding: 9px 0; border-bottom: 1px solid var(--line);
-  font-size: 0.9rem;
+.rays {
+  position: absolute; width: 1100px; height: 1100px; border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--c) 9%, transparent) 0 6deg, transparent 6deg 18deg);
+  mask-image: radial-gradient(circle, #000 10%, transparent 60%);
+  -webkit-mask-image: radial-gradient(circle, #000 10%, transparent 60%);
+  animation: spin 30s linear infinite;
 }
-.kv dt { color: var(--muted); }
+.burst {
+  position: absolute; width: 520px; height: 520px; border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--c) 22%, transparent), color-mix(in srgb, var(--c) 6%, transparent) 40%, transparent 70%);
+  animation: breathe 2.4s ease-in-out infinite;
+}
+@keyframes breathe { 50% { transform: scale(1.08); opacity: .8; } }
+.shock {
+  position: absolute; width: 300px; height: 300px; border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
+  animation: shock 2.4s ease-out infinite;
+}
+.shock.s2 { animation-delay: 1.2s; }
+@keyframes shock { from { transform: scale(.6); opacity: 1; } to { transform: scale(2.3); opacity: 0; } }
+.confetti { position: absolute; inset: 0; pointer-events: none; }
+.confetti i { position: absolute; top: -20px; width: 7px; height: 12px; border-radius: 2px; animation: fall 3.6s linear infinite; }
+@keyframes fall { to { transform: translateY(720px) rotate(720deg); } }
 
-.pity-note { font-size: 0.85rem; color: var(--legendary); margin-bottom: 18px; }
-.reveal-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.reveal-inner {
+  position: relative; z-index: 2;
+  display: flex; flex-direction: column; align-items: center; gap: 18px;
+  padding: 30px 16px;
+}
+.tier-banner {
+  font-family: var(--display); font-weight: 700;
+  font-size: 1.1rem; letter-spacing: 0.55em; padding-left: 0.55em;
+  text-transform: uppercase; text-align: center;
+  color: var(--c);
+  text-shadow: 0 0 7px color-mix(in srgb, var(--c) 45%, transparent), 0 0 22px color-mix(in srgb, var(--c) 30%, transparent);
+}
+.reveal-card { width: 300px; animation: pop .7s cubic-bezier(.2, 1.6, .4, 1) both; }
+@keyframes pop { from { transform: scale(.3) rotateY(180deg); opacity: 0; } to { transform: none; opacity: 1; } }
+.roll-line { font-family: var(--display); font-size: 0.95rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--body); text-align: center; }
+.roll-line b { color: #fff; font-size: 1.15rem; text-shadow: 0 0 5px rgba(255, 255, 255, 0.4); }
+.roll-line span { color: var(--faint); }
+.roll-line em { font-style: normal; color: var(--legendary); }
+.reveal-actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
 
-@media (max-width: 560px) {
-  .reveal { grid-template-columns: 1fr; gap: 20px; }
-  .reveal-card { max-width: 260px; }
+@media (max-width: 720px) {
+  .boxes { grid-template-columns: 1fr 1fr; gap: 12px; }
+  .box { padding: 24px 12px 14px; }
+  .open { font-size: 0.8rem; }
+  .reveal { min-height: 600px; }
+  .reveal-card { width: 250px; }
+  .tier-banner { font-size: 0.95rem; letter-spacing: 0.35em; }
+  .roll { font-size: 5rem; }
+  .reveal-actions { width: 100%; flex-direction: column-reverse; }
+  .reveal-actions .btn { width: 100%; }
 }
 </style>

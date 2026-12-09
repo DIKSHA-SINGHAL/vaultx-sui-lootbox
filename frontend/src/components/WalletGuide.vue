@@ -71,7 +71,7 @@
         <div class="content">
           <h4>Connect</h4>
           <p class="muted">
-            Click <strong>Connect wallet</strong> above and approve in the popup. VaultX only sees
+            Click <strong>Connect wallet</strong> below and approve in the Slush popup. VaultX only sees
             your public address. It can't move anything without you approving each transaction.
           </p>
         </div>
@@ -107,46 +107,35 @@ export default {
 </script>
 
 <style scoped>
-.guide {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 18px 20px 6px;
-  position: relative;
-  overflow: hidden;
-}
-.guide::before {
-  content: '';
-  position: absolute; top: 0; left: 0; right: 0; height: 2px;
-  background: linear-gradient(90deg, transparent, var(--accent), transparent);
-}
+.guide { position: relative; }
 
 .alert {
-  border: 1px solid rgba(255, 170, 0, 0.35);
-  background: rgba(255, 170, 0, 0.06);
+  border: 1px solid rgba(255, 176, 32, 0.35);
+  background: rgba(255, 176, 32, 0.07);
   border-radius: var(--radius);
   padding: 12px 14px;
   font-size: 0.875rem;
   color: var(--muted);
-  margin-bottom: 20px;
+  margin-bottom: 8px;
 }
 .alert strong { color: var(--text); font-weight: 600; }
 
 .steps { list-style: none; }
-.steps li:last-child { border-bottom: none; }
+.steps li:last-child { border-bottom: none; padding-bottom: 4px; }
+.steps li:first-child { padding-top: 4px; }
 .steps li {
   display: grid;
-  grid-template-columns: 28px 1fr;
+  grid-template-columns: 30px 1fr;
   gap: 14px;
-  padding: 16px 0;
+  padding: 12px 0;
   border-bottom: 1px solid var(--line);
 }
 
 .marker {
-  width: 22px; height: 22px;
-  border-radius: 3px;
+  width: 26px; height: 26px;
+  border-radius: 5px;
   background: var(--accent-soft);
-  border: 1px solid rgba(0, 255, 136, 0.2);
+  border: 1px solid var(--accent-line);
   display: grid; place-items: center;
   font-family: var(--display);
   font-weight: 700;
@@ -154,7 +143,7 @@ export default {
   color: var(--accent);
   margin-top: 1px;
 }
-.current .marker { background: var(--accent); color: #000; box-shadow: var(--glow); }
+.current .marker { background: var(--accent); color: var(--accent-ink); box-shadow: var(--glow); }
 .done .marker    { opacity: 0.7; }
 
 h4 {
@@ -164,7 +153,7 @@ h4 {
   margin-bottom: 4px;
 }
 .done h4 { color: var(--muted); }
-.muted { color: var(--muted); font-size: 0.875rem; }
+.muted { color: var(--body); font-size: 0.875rem; line-height: 1.6; }
 .muted + .muted { margin-top: 6px; }
 .note { font-size: 0.85rem; color: var(--legendary); margin-top: 8px; }
 .muted strong, .muted em { color: var(--text); }
